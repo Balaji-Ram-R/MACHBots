@@ -230,7 +230,7 @@ em {
    Site Header & Navigation (Sticky, Translucent, Sleek)
    ========================================================================== */
 .site-header {
-  height: 82px;
+  height: 86px;
   padding: 0 5%;
   position: sticky;
   top: 0;
@@ -249,7 +249,7 @@ em {
 }
 
 .site-header.scrolled {
-  height: 68px;
+  height: 70px;
   background: rgba(12, 8, 24, 0.9);
   border-bottom-color: rgba(141, 185, 240, 0.28);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
@@ -268,27 +268,43 @@ em {
 .brand {
   display: inline-flex;
   align-items: center;
+  gap: 14px;
   transition: opacity 0.25s ease, transform 0.25s ease, filter 0.25s ease;
 }
 
-.brand-logo {
-  height: 70px;
+.brand-emblem {
+  height: 68px;
   width: auto;
   display: block;
   object-fit: contain;
-  filter: drop-shadow(0 0 18px rgba(141, 185, 240, 0.24));
+  filter: drop-shadow(0 0 16px rgba(141, 185, 240, 0.28));
   transition: height 0.3s cubic-bezier(0.16, 1, 0.3, 1), filter 0.25s ease;
 }
 
-.site-header.scrolled .brand-logo {
-  height: 56px;
+.brand-wordmark {
+  height: 44px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  transform: translateY(2px);
+  filter: drop-shadow(0 0 14px rgba(141, 185, 240, 0.22));
+  transition: height 0.3s cubic-bezier(0.16, 1, 0.3, 1), filter 0.25s ease;
+}
+
+.site-header.scrolled .brand-emblem {
+  height: 54px;
+}
+
+.site-header.scrolled .brand-wordmark {
+  height: 36px;
 }
 
 .brand:hover {
-  transform: scale(1.03);
+  transform: scale(1.02);
 }
 
-.brand:hover .brand-logo,
+.brand:hover .brand-emblem,
+.brand:hover .brand-wordmark,
 .brand:hover .brand-logo-footer {
   filter: drop-shadow(0 0 26px rgba(141, 185, 240, 0.48));
 }
@@ -378,7 +394,7 @@ em {
    Robot Hero Section
    ========================================================================== */
 .robot-hero {
-  height: calc(100svh - 82px);
+  height: calc(100svh - 86px);
   min-height: 620px;
   max-height: 1100px;
   position: relative;
@@ -2411,12 +2427,28 @@ html.lenis, html.lenis body {
     padding: 0 5%;
   }
 
-  .brand-logo {
-    height: 54px;
+  .site-header.scrolled {
+    height: 60px;
   }
 
-  .site-header.scrolled .brand-logo {
-    height: 46px;
+  .brand {
+    gap: 10px;
+  }
+
+  .brand-emblem {
+    height: 52px;
+  }
+
+  .brand-wordmark {
+    height: 32px;
+  }
+
+  .site-header.scrolled .brand-emblem {
+    height: 44px;
+  }
+
+  .site-header.scrolled .brand-wordmark {
+    height: 28px;
   }
 
   .site-header nav {
@@ -2520,6 +2552,18 @@ html.lenis, html.lenis body {
 }
 
 @media (max-width: 580px) {
+  .brand {
+    gap: 8px;
+  }
+
+  .brand-emblem {
+    height: 42px;
+  }
+
+  .brand-wordmark {
+    height: 26px;
+  }
+
   .site-header nav {
     display: none;
     position: absolute;
