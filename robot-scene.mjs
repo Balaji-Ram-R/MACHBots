@@ -313,8 +313,464 @@ const initPixelMatrixBackground = () => {
 initPixelMatrixBackground();
 
 // ==========================================================================
-// 3. Interactive 3D Robot Spline Hero (Continuous Live Motion & Smart Viewport Throttling)
+// 3. Interactive 3D Robot Spline Hero (Logo-Inspired Face & Continuous Motion)
 // ==========================================================================
+const faceCross = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+const faceNormVec = (v) => {
+  const len = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / len, v[1] / len, v[2] / len];
+};
+
+// Analytic fit to Head 2's subdivided Catmull-Clark front visor contour
+const headFrontSurface = (x, y) => {
+  const x2 = x * x;
+  const dy = y - 4.0;
+  const z =
+    42.7092 -
+    0.0141232 * x2 -
+    0.00000615599 * x2 * x2 +
+    0.0189814 * dy -
+    0.00534984 * dy * dy -
+    0.00000145921 * x2 * dy * dy;
+  const dzdx = -0.0282464 * x - 0.00002462396 * x2 * x - 0.00000291842 * x * dy * dy;
+  const dzdy = 0.0189814 - 0.01069968 * dy - 0.00000291842 * x2 * dy;
+  return { pos: [x, y, z], norm: faceNormVec([-dzdx, -dzdy, 1]) };
+};
+
+// Analytic fit to Head 2's subdivided side temple/ear bays
+const headSideSurface = (sideSign, y, z) => {
+  const dy = y - 9.5;
+  const dz = z + 6.0;
+  const xMag =
+    38.6305 +
+    0.118108 * dy -
+    0.00662578 * dy * dy +
+    0.0141619 * dz -
+    0.0192174 * dz * dz -
+    0.00955664 * dy * dz;
+  const dxdy = 0.118108 - 0.01325156 * dy - 0.00955664 * dz;
+  const dxdz = 0.0141619 - 0.0384348 * dz - 0.00955664 * dy;
+  return {
+    pos: [sideSign * xMag, y, z],
+    norm: faceNormVec([sideSign, -sideSign * dxdy, -sideSign * dxdz]),
+  };
+};
+
+const sampleRoundedRect = (halfW, halfH, radius, steps) => {
+  const r = Math.min(radius, halfW - 0.01, halfH - 0.01);
+  const straightH = Math.max(0.01, (halfW - r) * 2);
+  const straightV = Math.max(0.01, (halfH - r) * 2);
+  const arcLen = Math.PI * 0.5 * r;
+  const total = 2 * straightH + 2 * straightV + 4 * arcLen;
+  const ix = halfW - r;
+  const iy = halfH - r;
+  const pts = [];
+
+  for (let i = 0; i < steps; i++) {
+    let s = (i / steps) * total;
+    if (s < straightH) {
+      pts.push([-ix + s, halfH]);
+    } else if ((s -= straightH) < arcLen) {
+      const a = Math.PI * 0.5 - (s / arcLen) * (Math.PI * 0.5);
+      pts.push([ix + r * Math.cos(a), iy + r * Math.sin(a)]);
+    } else if ((s -= arcLen) < straightV) {
+      pts.push([halfW, iy - s]);
+    } else if ((s -= straightV) < arcLen) {
+      const a = -(s / arcLen) * (Math.PI * 0.5);
+      pts.push([ix + r * Math.cos(a), -iy + r * Math.sin(a)]);
+    } else if ((s -= arcLen) < straightH) {
+      pts.push([ix - s, -halfH]);
+    } else if ((s -= straightH) < arcLen) {
+      const a = -Math.PI * 0.5 - (s / arcLen) * (Math.PI * 0.5);
+      pts.push([-ix + r * Math.cos(a), -iy + r * Math.sin(a)]);
+    } else if ((s -= arcLen) < straightV) {
+      pts.push([-halfW, -iy + s]);
+    } else {
+      s -= straightV;
+      const a = Math.PI - (s / arcLen) * (Math.PI * 0.5);
+      pts.push([-ix + r * Math.cos(a), iy + r * Math.sin(a)]);
+    }
+  }
+  return pts;
+};
+
+const sampleCircle2D = (radius, steps) =>
+  Array.from({ length: steps }, (_, i) => {
+    const a = (i / steps) * Math.PI * 2;
+    return [radius * Math.cos(a), radius * Math.sin(a)];
+  });
+
+const ensureOutwardWinding = ({ vertices, normals = undefined, indices }) => {
+  let vol = 0;
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const a = 3 * indices[i];
+    const b = 3 * indices[i + 1];
+    const c = 3 * indices[i + 2];
+    vol +=
+      vertices[a] * (vertices[b + 1] * vertices[c + 2] - vertices[b + 2] * vertices[c + 1]) +
+      vertices[a + 1] * (vertices[b + 2] * vertices[c] - vertices[b] * vertices[c + 2]) +
+      vertices[a + 2] * (vertices[b] * vertices[c + 1] - vertices[b + 1] * vertices[c]);
+  }
+  if (vol < 0) {
+    for (let i = 0; i + 2 < indices.length; i += 3) {
+      const tmp = indices[i + 1];
+      indices[i + 1] = indices[i + 2];
+      indices[i + 2] = tmp;
+    }
+  }
+  return normals ? { vertices, normals, indices } : { vertices, indices };
+};
+
+const buildClosedTubeMesh = ({ spineSamples, rx, rz, zOffset = 0, ringSegs = 8 }) => {
+  const n = spineSamples.length;
+  const vertices = [];
+  const normals = [];
+  const indices = [];
+
+  for (let i = 0; i < n; i++) {
+    const prev = spineSamples[(i - 1 + n) % n].pos;
+    const curr = spineSamples[i].pos;
+    const next = spineSamples[(i + 1) % n].pos;
+    const N = spineSamples[i].norm;
+    const T = faceNormVec([next[0] - prev[0], next[1] - prev[1], next[2] - prev[2]]);
+    const B = faceNormVec(faceCross(N, T));
+    const Northo = faceNormVec(faceCross(T, B));
+
+    for (let j = 0; j < ringSegs; j++) {
+      const th = (j / ringSegs) * Math.PI * 2;
+      const c = Math.cos(th);
+      const s = Math.sin(th);
+      vertices.push(
+        curr[0] + B[0] * (rx * c) + Northo[0] * (rz * s + zOffset),
+        curr[1] + B[1] * (rx * c) + Northo[1] * (rz * s + zOffset),
+        curr[2] + B[2] * (rx * c) + Northo[2] * (rz * s + zOffset),
+      );
+      const nr = faceNormVec([
+        B[0] * (c / rx) + Northo[0] * (s / rz),
+        B[1] * (c / rx) + Northo[1] * (s / rz),
+        B[2] * (c / rx) + Northo[2] * (s / rz),
+      ]);
+      normals.push(nr[0], nr[1], nr[2]);
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    const i2 = (i + 1) % n;
+    for (let j = 0; j < ringSegs; j++) {
+      const j2 = (j + 1) % ringSegs;
+      const a = i * ringSegs + j;
+      const b = i2 * ringSegs + j;
+      const c = i2 * ringSegs + j2;
+      const d = i * ringSegs + j2;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  return ensureOutwardWinding({ vertices, normals, indices });
+};
+
+const buildClosedPillMesh = ({
+  perimeter2D,
+  center2D,
+  mapSurface,
+  baseOffset,
+  domeHeight,
+  backDepth,
+  radialRings = 3,
+}) => {
+  const n = perimeter2D.length;
+  const vertices = [];
+  const indices = [];
+
+  const cSurf = mapSurface(center2D[0], center2D[1]);
+  const cOff = baseOffset + domeHeight;
+  vertices.push(
+    cSurf.pos[0] + cSurf.norm[0] * cOff,
+    cSurf.pos[1] + cSurf.norm[1] * cOff,
+    cSurf.pos[2] + cSurf.norm[2] * cOff,
+  );
+
+  for (let r = 1; r <= radialRings; r++) {
+    const t = r / radialRings;
+    const lift = baseOffset + domeHeight * Math.sqrt(Math.max(0, 1 - t * t));
+    for (let i = 0; i < n; i++) {
+      const s = mapSurface(
+        center2D[0] + (perimeter2D[i][0] - center2D[0]) * t,
+        center2D[1] + (perimeter2D[i][1] - center2D[1]) * t,
+      );
+      vertices.push(
+        s.pos[0] + s.norm[0] * lift,
+        s.pos[1] + s.norm[1] * lift,
+        s.pos[2] + s.norm[2] * lift,
+      );
+    }
+  }
+
+  const backStart = 1 + radialRings * n;
+  for (let i = 0; i < n; i++) {
+    const s = mapSurface(perimeter2D[i][0], perimeter2D[i][1]);
+    vertices.push(
+      s.pos[0] + s.norm[0] * backDepth,
+      s.pos[1] + s.norm[1] * backDepth,
+      s.pos[2] + s.norm[2] * backDepth,
+    );
+  }
+  const backCenter = backStart + n;
+  vertices.push(
+    cSurf.pos[0] + cSurf.norm[0] * backDepth,
+    cSurf.pos[1] + cSurf.norm[1] * backDepth,
+    cSurf.pos[2] + cSurf.norm[2] * backDepth,
+  );
+
+  for (let i = 0; i < n; i++) {
+    const i2 = (i + 1) % n;
+    indices.push(0, 1 + i2, 1 + i);
+  }
+  for (let r = 1; r < radialRings; r++) {
+    const r0 = 1 + (r - 1) * n;
+    const r1 = 1 + r * n;
+    for (let i = 0; i < n; i++) {
+      const i2 = (i + 1) % n;
+      indices.push(r0 + i, r0 + i2, r1 + i2, r0 + i, r1 + i2, r1 + i);
+    }
+  }
+  const fOut = 1 + (radialRings - 1) * n;
+  for (let i = 0; i < n; i++) {
+    const i2 = (i + 1) % n;
+    indices.push(
+      fOut + i,
+      fOut + i2,
+      backStart + i2,
+      fOut + i,
+      backStart + i2,
+      backStart + i,
+    );
+  }
+  for (let i = 0; i < n; i++) {
+    const i2 = (i + 1) % n;
+    indices.push(backCenter, backStart + i, backStart + i2);
+  }
+
+  return ensureOutwardWinding({ vertices, indices });
+};
+
+const customizeRobotFace = async (spline) => {
+  try {
+    const head2 = spline.findObjectByName('Head 2');
+    const headEmpty = spline.findObjectByName('Head');
+    const parentTarget = head2 || headEmpty;
+    if (!parentTarget) return;
+
+    const faceGroup = await spline.createObject('Group', {
+      name: 'MachFaceOverlay',
+      parent: parentTarget,
+      position: head2 ? [0, 0, 0] : [0, 42.94, 4.0],
+    });
+
+    const chromeFallbackMat = {
+      color: '#111520',
+      roughness: 0.18,
+      metalness: 0.92,
+      reflectivity: 1.0,
+    };
+    let useSharedChrome = true;
+    let hasWebGPU = false;
+    let opticMat;
+    let hairlineMat;
+
+    try {
+      opticMat = await spline.createCustomMaterial(
+        (three) =>
+          new three.MeshStandardNodeMaterial({
+            color: 0xdcebff,
+            emissive: 0x8db9f0,
+            emissiveIntensity: 1.45,
+            roughness: 0.14,
+            metalness: 0.08,
+          }),
+      );
+      hairlineMat = await spline.createCustomMaterial(
+        (three) =>
+          new three.MeshStandardNodeMaterial({
+            color: 0xc2dcfc,
+            emissive: 0x8db9f0,
+            emissiveIntensity: 1.05,
+            roughness: 0.18,
+            metalness: 0.12,
+          }),
+      );
+      hasWebGPU = true;
+    } catch {
+      opticMat = { color: '#DCEBFF', roughness: 0.14, metalness: 0.06, reflectivity: 0.96 };
+      hairlineMat = { color: '#A8CAFA', roughness: 0.18, metalness: 0.12, reflectivity: 0.94 };
+    }
+
+    const visorGlassMat = {
+      color: '#05070d',
+      roughness: 0.09,
+      metalness: 0.28,
+      reflectivity: 1.0,
+    };
+
+    const addCustomPart = async (name, meshData, material) => {
+      const resolvedMat = material === 'Parts' && !useSharedChrome ? chromeFallbackMat : material;
+      const opts = {
+        name,
+        parent: faceGroup,
+        vertices: meshData.vertices,
+        indices: meshData.indices,
+        material: resolvedMat,
+        castShadow: false,
+        receiveShadow: false,
+        ...(meshData.normals ? { normals: meshData.normals } : {}),
+      };
+      try {
+        return await spline.createObject('CustomMesh', opts);
+      } catch (err) {
+        if (resolvedMat === 'Parts') {
+          useSharedChrome = false;
+          return spline.createObject('CustomMesh', { ...opts, material: chromeFallbackMat });
+        }
+        throw err;
+      }
+    };
+
+    // 1. Rounded-rectangle dark obsidian chrome bezel + smooth dark visor glass + luminous hairline outline
+    const visorCenterY = 4.6;
+    const visorBezelMesh = buildClosedTubeMesh({
+      spineSamples: sampleRoundedRect(21.4, 13.6, 5.8, 56).map(([x, y]) =>
+        headFrontSurface(x, y + visorCenterY),
+      ),
+      rx: 1.55,
+      rz: 1.3,
+      zOffset: 0.35,
+      ringSegs: 8,
+    });
+    await addCustomPart('MachVisorBezel', visorBezelMesh, 'Parts');
+
+    const visorGlassMesh = buildClosedPillMesh({
+      perimeter2D: sampleRoundedRect(20.0, 12.3, 5.0, 48).map(([x, y]) => [x, y + visorCenterY]),
+      center2D: [0, visorCenterY],
+      mapSurface: headFrontSurface,
+      baseOffset: 0.34,
+      domeHeight: 0.1,
+      backDepth: -0.65,
+      radialRings: 3,
+    });
+    await addCustomPart('MachVisorGlass', visorGlassMesh, visorGlassMat);
+
+    const visorRimMesh = buildClosedTubeMesh({
+      spineSamples: sampleRoundedRect(19.7, 12.1, 4.9, 56).map(([x, y]) =>
+        headFrontSurface(x, y + visorCenterY),
+      ),
+      rx: 0.42,
+      rz: 0.42,
+      zOffset: 0.78,
+      ringSegs: 6,
+    });
+    await addCustomPart('MachVisorOutline', visorRimMesh, hairlineMat);
+
+    // 2. Two upright vertical pill-shaped eyes inside the visor
+    for (const side of [-1, 1]) {
+      const cx = side * 7.9;
+      const cy = visorCenterY;
+      const label = side < 0 ? 'Left' : 'Right';
+
+      const socketMesh = buildClosedPillMesh({
+        perimeter2D: sampleRoundedRect(3.0, 6.7, 2.99, 32).map(([x, y]) => [cx + x, cy + y]),
+        center2D: [cx, cy],
+        mapSurface: headFrontSurface,
+        baseOffset: 0.48,
+        domeHeight: 0.18,
+        backDepth: -0.65,
+        radialRings: 2,
+      });
+      await addCustomPart(`MachEyeSocket${label}`, socketMesh, 'Parts');
+
+      const eyeMesh = buildClosedPillMesh({
+        perimeter2D: sampleRoundedRect(2.45, 6.15, 2.44, 32).map(([x, y]) => [cx + x, cy + y]),
+        center2D: [cx, cy],
+        mapSurface: headFrontSurface,
+        baseOffset: 0.68,
+        domeHeight: 0.85,
+        backDepth: -0.65,
+        radialRings: 3,
+      });
+      await addCustomPart(`MachEye${label}`, eyeMesh, opticMat);
+    }
+
+    // 3. Left & right circular temple ear-pod housings with subtle hairline accent rings
+    for (const side of [-1, 1]) {
+      const y0 = 9.5;
+      const z0 = -6.0;
+      const label = side < 0 ? 'Left' : 'Right';
+      const mapEar = (dy, dz) => headSideSurface(side, y0 + dy, z0 + dz);
+
+      const earFrameMesh = buildClosedTubeMesh({
+        spineSamples: sampleCircle2D(11.2, 36).map(([dy, dz]) => mapEar(dy, dz)),
+        rx: 1.45,
+        rz: 1.5,
+        zOffset: 0.55,
+        ringSegs: 8,
+      });
+      await addCustomPart(`MachEarFrame${label}`, earFrameMesh, 'Parts');
+
+      const earDiscMesh = buildClosedPillMesh({
+        perimeter2D: sampleCircle2D(9.6, 28).map(([dy, dz]) => [y0 + dy, z0 + dz]),
+        center2D: [y0, z0],
+        mapSurface: (y, z) => headSideSurface(side, y, z),
+        baseOffset: 0.55,
+        domeHeight: 0.55,
+        backDepth: -1.1,
+        radialRings: 2,
+      });
+      await addCustomPart(`MachEarDisc${label}`, earDiscMesh, 'Parts');
+
+      const earGlowMesh = buildClosedTubeMesh({
+        spineSamples: sampleCircle2D(9.95, 36).map(([dy, dz]) => mapEar(dy, dz)),
+        rx: 0.44,
+        rz: 0.44,
+        zOffset: 1.38,
+        ringSegs: 6,
+      });
+      await addCustomPart(`MachEarOutline${label}`, earGlowMesh, hairlineMat);
+    }
+
+    // 4. Scoped zero-shadow head catchlight so eyes & outlines glow cleanly on both WebGL and WebGPU
+    await spline.createObject('PointLight', {
+      name: 'MachVisorGlowLight',
+      parent: faceGroup,
+      position: [0, 5.5, 68],
+      color: '#B8D6FA',
+      intensity: hasWebGPU ? 0.9 : 1.9,
+      distance: 88,
+      decay: 2,
+      shadows: false,
+    });
+    if (!hasWebGPU) {
+      for (const side of [-1, 1]) {
+        await spline.createObject('PointLight', {
+          name: `MachEarFillLight${side < 0 ? 'Left' : 'Right'}`,
+          parent: faceGroup,
+          position: [side * 58, 10, -5],
+          color: '#A8CAFA',
+          intensity: 1.35,
+          distance: 48,
+          decay: 2,
+          shadows: false,
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Skipped robot face overlay customization:', err);
+  }
+};
+
 const canvas = document.querySelector('#robot-canvas');
 if (canvas) {
   let spline = null;
@@ -332,6 +788,8 @@ if (canvas) {
       } catch (remoteErr) {
         await spline.load('/assets/robot.splinecode');
       }
+
+      await customizeRobotFace(spline);
 
       // Ensure live continuous motion is active at all times
       try {
