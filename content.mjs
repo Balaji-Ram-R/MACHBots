@@ -1,7 +1,7 @@
 export const business = {
-  name: 'MACH Robotics',
+  name: 'M.A.C.H Robotic',
   location: 'Bengaluru, India',
-  email: '',
+  email: 'contact@machrobotic.com',
   phone: '',
   whatsapp: '',
   origin: 'https://robogen-robotics-showroom.marinebasin1.chatgpt.site',

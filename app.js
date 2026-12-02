@@ -86,27 +86,49 @@ if (form) {
   if (['r1', 'g1', 'photobot'].includes(robot)) form.elements.robot.value = robot;
   const topic = params.get('topic');
   if (['rental', 'education', 'customization', 'general'].includes(topic)) form.elements.topic.value = topic;
+  const phoneInput = form.elements.phone;
+  phoneInput?.addEventListener('input', () => phoneInput.setCustomValidity(''));
   const result = document.querySelector('#brief-result'),
     text = document.querySelector('#brief-text'),
     status = document.querySelector('#copy-status');
   form.addEventListener('submit', e => {
     e.preventDefault();
+    if (phoneInput) {
+      const digits = phoneInput.value.replace(/\D/g, '');
+      if (phoneInput.value.trim() && digits.length < 7) {
+        phoneInput.setCustomValidity('Please enter a valid contact number with at least 7 digits.');
+      } else {
+        phoneInput.setCustomValidity('');
+      }
+    }
     if (!form.reportValidity()) return;
     const d = new FormData(form);
     const models = { r1: 'Unitree R1 Air', g1: 'Unitree G1 EDU U9', photobot: 'Humanoid Photo Booth Robot', unsure: 'Please help me choose' };
     const topics = { rental: 'Rental and pricing', education: 'Academic and Research Deployment', customization: 'Customization', general: 'General query' };
+    const name = String(d.get('name') || '').trim();
+    const phone = String(d.get('phone') || '').trim();
+    const email = String(d.get('email') || '').trim();
+    const organization = String(d.get('organization') || '').trim();
     text.value = [
-      'Hello MACH Robotics,',
+      'Hello M.A.C.H Robotic,',
       '',
+      'Contact Details:',
+      `Name: ${name || 'Not provided'}`,
+      `Contact Number: ${phone || 'Not provided'}`,
+      ...(email ? [`Email: ${email}`] : []),
+      ...(organization ? [`Organization / Institution: ${organization}`] : []),
+      '',
+      'Requirement Details:',
       `I would like to discuss: ${topics[d.get('topic')]}`,
       `Robot: ${models[d.get('robot')]}`,
       `Occasion: ${d.get('occasion')}`,
       `Preferred date: ${d.get('date') || 'Not decided'}`,
-      `City: ${String(d.get('city')).trim() || 'To be discussed'}`,
+      `City: ${String(d.get('city') || '').trim() || 'To be discussed'}`,
       '',
-      String(d.get('message')).trim() || 'Please help me explore the options.',
+      'Notes:',
+      String(d.get('message') || '').trim() || 'Please help me explore the options.',
       '',
-      'Please let me know the possibilities, availability and pricing.'
+      'Please reach out to discuss availability, possibilities and pricing.'
     ].join('\n');
     const config = JSON.parse(document.querySelector('#business-config').textContent);
     if (config.email) {
@@ -129,7 +151,7 @@ if (form) {
   document.querySelector('#edit-brief').addEventListener('click', () => {
     result.hidden = true;
     form.hidden = false;
-    form.querySelector('input').focus();
+    (form.elements.name || form.querySelector('input')).focus();
   });
   document.querySelector('#copy-brief').addEventListener('click', async () => {
     try {

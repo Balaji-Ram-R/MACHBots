@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MACH Robotics — Powder Blue (#8DB9F0) & Soft Lavender White (#E9E8F8) System
+   M.A.C.H Robotic — Powder Blue (#8DB9F0) & Soft Lavender White (#E9E8F8) System
    Harmonic Palette:
      Deep Obsidian Night (#090716, #0e0a20, #140f2d)
      Powder Blue (#8DB9F0) | Soft Lavender White (#E9E8F8)
@@ -230,7 +230,7 @@ em {
    Site Header & Navigation (Sticky, Translucent, Sleek)
    ========================================================================== */
 .site-header {
-  height: 64px;
+  height: 82px;
   padding: 0 5%;
   position: sticky;
   top: 0;
@@ -249,7 +249,7 @@ em {
 }
 
 .site-header.scrolled {
-  height: 56px;
+  height: 68px;
   background: rgba(12, 8, 24, 0.9);
   border-bottom-color: rgba(141, 185, 240, 0.28);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
@@ -266,31 +266,31 @@ em {
 }
 
 .brand {
-  font-size: 23px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  background: linear-gradient(135deg, #ffffff 40%, #e9e8f8 75%, #8db9f0 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  text-shadow: 0 0 25px rgba(141, 185, 240, 0.25);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity 0.25s ease, transform 0.25s ease, filter 0.25s ease;
+}
+
+.brand-logo {
+  height: 70px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 0 18px rgba(141, 185, 240, 0.24));
+  transition: height 0.3s cubic-bezier(0.16, 1, 0.3, 1), filter 0.25s ease;
+}
+
+.site-header.scrolled .brand-logo {
+  height: 56px;
 }
 
 .brand:hover {
-  transform: scale(1.02);
+  transform: scale(1.03);
 }
 
-.brand > span {
-  font-size: 16px;
-  color: #8db9f0;
-  font-weight: 900;
-  line-height: 1;
-  text-shadow: 0 0 14px #8db9f0;
-  animation: pulse-powder 3s infinite ease-in-out;
-  -webkit-text-fill-color: initial;
+.brand:hover .brand-logo,
+.brand:hover .brand-logo-footer {
+  filter: drop-shadow(0 0 26px rgba(141, 185, 240, 0.48));
 }
 
 .site-header nav {
@@ -378,8 +378,8 @@ em {
    Robot Hero Section
    ========================================================================== */
 .robot-hero {
-  height: calc(100svh - 64px);
-  min-height: 640px;
+  height: calc(100svh - 82px);
+  min-height: 620px;
   max-height: 1100px;
   position: relative;
   overflow: hidden;
@@ -1674,7 +1674,7 @@ details p {
 }
 
 .end-cta::after {
-  content: "MACH ROBOTICS";
+  content: "M.A.C.H ROBOTIC";
   position: absolute;
   right: -2%;
   bottom: -30px;
@@ -1758,9 +1758,28 @@ footer {
   color: var(--text-muted);
 }
 
-footer .brand {
-  color: #e9e8f8;
-  font-size: 30px;
+.brand-logo-footer {
+  height: 136px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 26px rgba(141, 185, 240, 0.24));
+  transition: filter 0.25s ease;
+}
+
+.footer-tagline {
+  margin-top: 14px;
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.footer-email {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--powder-blue);
+  font-weight: 600;
 }
 
 footer > div:last-of-type {
@@ -1897,7 +1916,46 @@ footer a:hover {
 
 .contact-info {
   font-size: 14px;
-  margin-top: 40px;
+  margin-top: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.contact-info .location {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-secondary);
+}
+
+.contact-info .location i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--powder-blue);
+  box-shadow: 0 0 10px var(--powder-blue);
+}
+
+.contact-info a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(141, 185, 240, 0.1);
+  border: 1px solid rgba(141, 185, 240, 0.3);
+  color: var(--lavender-pearl);
+  font-weight: 600;
+  transition: all 0.25s ease;
+}
+
+.contact-info a:hover {
+  border-color: var(--powder-blue);
+  background: rgba(141, 185, 240, 0.2);
+  box-shadow: 0 0 20px rgba(141, 185, 240, 0.25);
+  transform: translateY(-1px);
 }
 
 .contact-pending {
@@ -1909,8 +1967,8 @@ footer a:hover {
 
 .contact-mini {
   border-top: 1px solid var(--line-subtle);
-  margin-top: 50px;
-  padding-top: 25px;
+  margin-top: 46px;
+  padding-top: 24px;
 }
 
 .contact-mini span {
@@ -1922,9 +1980,15 @@ footer a:hover {
 
 .contact-mini p {
   font-size: 13px;
-  max-width: 320px;
+  max-width: 340px;
   margin-top: 12px;
   color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.contact-mini a {
+  color: var(--powder-blue);
+  text-decoration: underline;
 }
 
 .brief-card {
@@ -1938,6 +2002,7 @@ footer a:hover {
 .brief-top {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   color: var(--laser-cyan);
 }
 
@@ -1956,17 +2021,38 @@ footer a:hover {
 fieldset {
   border: 0;
   padding: 0;
-  margin: 0 0 26px;
+  margin: 0 0 22px;
 }
 
-legend, label {
+.form-step {
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.form-step-label,
+legend {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--powder-blue);
+  margin-bottom: 16px;
+}
+
+label {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
-legend {
-  margin-bottom: 14px;
+.required-tag {
+  color: var(--powder-blue);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin-left: 4px;
 }
 
 .topic-options {
@@ -2046,7 +2132,7 @@ textarea {
 }
 
 .message-label {
-  margin: 24px 0;
+  margin: 4px 0 24px;
 }
 
 .form-note {
@@ -2321,12 +2407,16 @@ html.lenis, html.lenis body {
    ========================================================================== */
 @media (max-width: 860px) {
   .site-header {
-    height: 58px;
+    height: 68px;
     padding: 0 5%;
   }
 
-  .brand {
-    font-size: 22px;
+  .brand-logo {
+    height: 54px;
+  }
+
+  .site-header.scrolled .brand-logo {
+    height: 46px;
   }
 
   .site-header nav {
@@ -2335,8 +2425,8 @@ html.lenis, html.lenis body {
   }
 
   .robot-hero {
-    min-height: 580px;
-    height: calc(100svh - 58px);
+    min-height: 560px;
+    height: calc(100svh - 68px);
   }
 
   .hero-telemetry-badge,
@@ -2433,7 +2523,7 @@ html.lenis, html.lenis body {
   .site-header nav {
     display: none;
     position: absolute;
-    top: 58px;
+    top: 100%;
     left: 0;
     right: 0;
     background: rgba(22, 14, 44, 0.98);
@@ -2454,8 +2544,8 @@ html.lenis, html.lenis body {
   }
 
   .robot-hero {
-    height: calc(100svh - 58px);
-    min-height: 520px;
+    height: calc(100svh - 68px);
+    min-height: 500px;
   }
 
   .scene-word {
@@ -2514,6 +2604,10 @@ html.lenis, html.lenis body {
 
   .asterisk {
     font-size: 60px;
+  }
+
+  .brand-logo-footer {
+    height: 118px;
   }
 
   .robot-grid {
