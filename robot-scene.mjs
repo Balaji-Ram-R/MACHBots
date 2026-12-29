@@ -1,319 +1,33 @@
-import { Application } from '@splinetool/runtime';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from '@studio-freight/lenis';
+// Homepage hero only. Every other page skips this file entirely.
+// The Spline runtime is fetched after the page is usable, while a still image of
+// the robot holds its place.
 
-gsap.registerPlugin(ScrollTrigger);
+const hero = document.querySelector('.robot-hero');
 
-// ==========================================================================
-// 1. Smooth Momentum Scroll Engine (Lenis) — Highly Responsive & Instant
-// ==========================================================================
-let lenis = null;
-try {
-  lenis = new Lenis({
-    duration: 0.65, // Snappy & immediate response (eliminates 1.2s laggy inertia)
-    easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-    smoothWheel: true,
-    syncTouch: false,
-    wheelMultiplier: 1.05,
-  });
-  lenis.on('scroll', ScrollTrigger.update);
-  gsap.ticker.add((time) => {
-    lenis.raf(time * 1000);
-  });
-  // Cap delta at 33ms if paused for >500ms to eliminate tab-switch freeze & stutter
-  gsap.ticker.lagSmoothing(500, 33);
-} catch (err) {
-  console.warn('Lenis could not initialize', err);
-}
+let storedMotion = null;
+try { storedMotion = sessionStorage.getItem('motion'); } catch {}
 
-// Seamlessly manage scroll engine across tab visibility states
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    lenis?.stop();
-  } else {
-    lenis?.start();
-    ScrollTrigger.refresh();
-  }
-});
-
-// Smooth anchor scrolling integrated with Lenis
-document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
-  anchor.addEventListener('click', (e) => {
-    const href = anchor.getAttribute('href');
-    if (href === '#' || href === '#main') return;
-    const targetEl = document.querySelector(href);
-    if (targetEl) {
-      e.preventDefault();
-      if (lenis) {
-        lenis.scrollTo(targetEl, { offset: -70 });
-      } else {
-        targetEl.scrollIntoView({ behavior: 'smooth' });
-      }
-    }
-  });
-});
-
-// ==========================================================================
-// 2. High-Performance Cybernetic Pixel Matrix (Batched Paths & Zero Reflow)
-// ==========================================================================
-const initPixelMatrixBackground = () => {
-  const bgCanvas = document.querySelector('#pixel-matrix-canvas');
-  if (!bgCanvas) return;
-  const ctx = bgCanvas.getContext('2d', { alpha: true });
-  if (!ctx) return;
-
-  let width = 0;
-  let height = 0;
-  const dpr = 1; // Locked to 1.0 for background canvas to eliminate multi-million pixel overhead
-  let animationId = null;
-  let isVisible = true;
-
-  // Grid sizing: crisp pixel squares matching the reference image
-  const gap = 16;
-  const pixelSize = 4;
-  let cols = 0;
-  let rows = 0;
-
-  // Columns for matrix digital rain
-  let columns = [];
-
-  // Grouped ambient pixels by color for single-pass path drawing
-  let ambientByColor = {};
-  let globalTime = 0;
-
-  // Scroll velocity tracking for warp acceleration
-  let lastScrollY = window.scrollY || 0;
-  let scrollSpeed = 0;
-
-  // Static color map for powder blue and soft lavender white palette
-  const COLORS = {
-    powder: '#8DB9F0',
-    lavender: '#E9E8F8',
-    ice: '#B8D4F7',
-    sky: '#9EC4F5',
-    periwinkle: '#A4BCE8',
-    pearl: '#F4F3FC',
-    white: '#FFFFFF',
-  };
-
-  const colColorTypes = ['powder', 'lavender', 'ice', 'sky', 'periwinkle'];
-  const ambientColorTypes = ['powder', 'lavender', 'ice', 'sky', 'periwinkle', 'pearl', 'white'];
-
-  const resize = () => {
-    width = window.innerWidth;
-    height = window.innerHeight;
-    bgCanvas.width = width * dpr;
-    bgCanvas.height = height * dpr;
-
-    cols = Math.ceil(width / gap);
-    rows = Math.ceil(height / gap);
-
-    // Initialize columns
-    columns = [];
-    for (let c = 0; c < cols; c++) {
-      columns.push({
-        active: Math.random() < 0.32,
-        headY: Math.random() * -rows,
-        baseSpeed: Math.random() * 0.18 + 0.12,
-        length: Math.floor(Math.random() * 14 + 6),
-        cooldown: Math.floor(Math.random() * 80 + 20),
-        colorType: colColorTypes[Math.floor(Math.random() * colColorTypes.length)],
-      });
-    }
-
-    // Initialize ambient background pixels grouped by color (refined count for max performance)
-    ambientByColor = {};
-    ambientColorTypes.forEach((type) => {
-      ambientByColor[type] = [];
-    });
-
-    const ambientCount = Math.min(220, Math.floor(cols * rows * 0.035));
-    for (let i = 0; i < ambientCount; i++) {
-      const type = ambientColorTypes[Math.floor(Math.random() * ambientColorTypes.length)];
-      ambientByColor[type].push({
-        col: Math.floor(Math.random() * cols),
-        row: Math.floor(Math.random() * rows),
-        baseAlpha: Math.random() * 0.16 + 0.08,
-        pulseSpeed: Math.random() * 1.5 + 0.7,
-        phase: Math.random() * Math.PI * 2,
-      });
-    }
-
-    // Seed tech clusters / constellations
-    const clusterCount = Math.min(28, Math.floor(cols * 0.25));
-    for (let k = 0; k < clusterCount; k++) {
-      const centerCol = Math.floor(Math.random() * cols);
-      const centerRow = Math.floor(Math.random() * rows);
-      const clusterLen = Math.floor(Math.random() * 4 + 3);
-      const isHorizontal = Math.random() > 0.45;
-      const type = ambientColorTypes[Math.floor(Math.random() * ambientColorTypes.length)];
-      for (let s = 0; s < clusterLen; s++) {
-        const c = isHorizontal ? Math.min(cols - 1, centerCol + s) : centerCol;
-        const r = !isHorizontal ? Math.min(rows - 1, centerRow + s) : centerRow;
-        ambientByColor[type].push({
-          col: c,
-          row: r,
-          baseAlpha: Math.random() * 0.18 + 0.12,
-          pulseSpeed: Math.random() * 1.2 + 0.8,
-          phase: Math.random() * Math.PI * 2,
-        });
-      }
-    }
-  };
-
-  resize();
-  window.addEventListener('resize', resize, { passive: true });
-
-  window.addEventListener(
-    'scroll',
-    () => {
-      const currentScrollY = window.scrollY || 0;
-      scrollSpeed = Math.min(Math.abs(currentScrollY - lastScrollY) * 0.05, 2.0);
-      lastScrollY = currentScrollY;
-    },
-    { passive: true }
-  );
-
-  const render = (time) => {
-    if (!isVisible) {
-      animationId = null;
-      return;
-    }
-    animationId = requestAnimationFrame(render);
-    globalTime = time * 0.001;
-
-    // Decay scroll warp velocity
-    scrollSpeed *= 0.92;
-
-    ctx.clearRect(0, 0, width, height);
-
-    // 1. Render ambient subtle dormant pixels grouped by color (1 path fill per color!)
-    ctx.globalAlpha = 0.36;
-    for (let k = 0; k < ambientColorTypes.length; k++) {
-      const type = ambientColorTypes[k];
-      const list = ambientByColor[type];
-      if (!list || !list.length) continue;
-
-      ctx.fillStyle = COLORS[type];
-      ctx.beginPath();
-      for (let i = 0; i < list.length; i++) {
-        const p = list[i];
-        const pulse = Math.sin(globalTime * p.pulseSpeed + p.phase) * 0.08 + p.baseAlpha;
-        if (pulse > 0.03) {
-          ctx.rect(p.col * gap, p.row * gap, pixelSize, pixelSize);
-        }
-      }
-      ctx.fill();
-    }
-
-    // 2. Render & update matrix digital rain columns (batched paths)
-    const colCoordsByColor = {};
-    colColorTypes.forEach((t) => (colCoordsByColor[t] = []));
-    const heads = [];
-
-    for (let c = 0; c < cols; c++) {
-      const col = columns[c];
-
-      if (col.active) {
-        col.headY += col.baseSpeed + scrollSpeed;
-
-        const startRow = Math.max(0, Math.floor(col.headY - col.length));
-        const endRow = Math.min(rows, Math.floor(col.headY));
-
-        for (let r = startRow; r <= endRow; r++) {
-          const distFromHead = col.headY - r;
-          if (distFromHead >= 0 && distFromHead <= col.length) {
-            if (distFromHead < 1.1) {
-              heads.push(c * gap, r * gap);
-            } else {
-              colCoordsByColor[col.colorType].push(c * gap, r * gap);
-            }
-          }
-        }
-
-        if (col.headY - col.length > rows) {
-          col.active = false;
-          col.headY = Math.random() * -10 - 2;
-          col.cooldown = Math.floor(Math.random() * 70 + 15);
-        }
-      } else {
-        col.cooldown--;
-        if (col.cooldown <= 0) {
-          col.active = true;
-          col.headY = Math.random() * -12;
-          col.baseSpeed = Math.random() * 0.18 + 0.12;
-          col.length = Math.floor(Math.random() * 14 + 6);
-          col.colorType = colColorTypes[Math.floor(Math.random() * colColorTypes.length)];
-        }
-      }
-    }
-
-    // Draw stream column bodies in single paths per color
-    ctx.globalAlpha = 0.5;
-    for (let k = 0; k < colColorTypes.length; k++) {
-      const type = colColorTypes[k];
-      const coords = colCoordsByColor[type];
-      if (!coords || !coords.length) continue;
-      ctx.fillStyle = COLORS[type];
-      ctx.beginPath();
-      for (let i = 0; i < coords.length; i += 2) {
-        ctx.rect(coords[i], coords[i + 1], pixelSize, pixelSize);
-      }
-      ctx.fill();
-    }
-
-    // Draw stream column heads in single path
-    if (heads.length) {
-      ctx.fillStyle = COLORS.white;
-      ctx.globalAlpha = 0.92;
-      ctx.beginPath();
-      for (let i = 0; i < heads.length; i += 2) {
-        ctx.rect(heads[i], heads[i + 1], pixelSize, pixelSize);
-      }
-      ctx.fill();
-    }
-
-    ctx.globalAlpha = 1;
-  };
-
-  const startLoop = () => {
-    if (animationId) cancelAnimationFrame(animationId);
-    isVisible = true;
-    lastScrollY = window.scrollY || 0;
-    scrollSpeed = 0;
-    animationId = requestAnimationFrame(render);
-  };
-
-  const stopLoop = () => {
-    isVisible = false;
-    if (animationId) {
-      cancelAnimationFrame(animationId);
-      animationId = null;
-    }
-  };
-
-  startLoop();
-
-  // Instant freeze prevention on tab switch & window focus
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      stopLoop();
-    } else {
-      startLoop();
-    }
-  });
-
-  window.addEventListener('focus', () => {
-    if (!document.hidden && !animationId) {
-      startLoop();
-    }
-  });
+// One source of truth for "should the hero be animating right now?"
+const motion = {
+  inView: true,
+  // Data-saver visitors keep the still image unless they press play.
+  // A choice made earlier in the visit wins (app.js stores it).
+  paused: storedMotion ? storedMotion === 'paused' : Boolean(navigator.connection?.saveData),
+  listeners: new Set(),
+  get running() {
+    return this.inView && !this.paused && !document.hidden;
+  },
+  update() {
+    this.listeners.forEach((listener) => listener(this.running));
+  },
+  onChange(listener) {
+    this.listeners.add(listener);
+    listener(this.running);
+  },
 };
-initPixelMatrixBackground();
 
 // ==========================================================================
-// 3. Interactive 3D Robot Spline Hero (Logo-Inspired Face & Continuous Motion)
+// 3D robot face (logo-inspired visor, eyes and ear pods)
 // ==========================================================================
 const faceCross = (a, b) => [
   a[1] * b[2] - a[2] * b[1],
@@ -329,16 +43,16 @@ const faceNormVec = (v) => {
 // Analytic fit to Head 2's subdivided Catmull-Clark front visor contour
 const headFrontSurface = (x, y) => {
   const x2 = x * x;
-  const dy = y - 4.0;
+  const dy = y - 4.5;
   const z =
-    42.7092 -
-    0.0141232 * x2 -
-    0.00000615599 * x2 * x2 +
-    0.0189814 * dy -
-    0.00534984 * dy * dy -
-    0.00000145921 * x2 * dy * dy;
-  const dzdx = -0.0282464 * x - 0.00002462396 * x2 * x - 0.00000291842 * x * dy * dy;
-  const dzdy = 0.0189814 - 0.01069968 * dy - 0.00000291842 * x2 * dy;
+    42.6974 -
+    0.013357 * x2 -
+    0.00000769797 * x2 * x2 +
+    0.018522 * dy -
+    0.00579048 * dy * dy -
+    0.00000118051 * x2 * dy * dy;
+  const dzdx = -0.026714 * x - 0.00003079188 * x2 * x - 0.00000236102 * x * dy * dy;
+  const dzdy = 0.018522 - 0.01158096 * dy - 0.00000236102 * x2 * dy;
   return { pos: [x, y, z], norm: faceNormVec([-dzdx, -dzdy, 1]) };
 };
 
@@ -482,18 +196,25 @@ const buildClosedPillMesh = ({
   domeHeight,
   backDepth,
   radialRings = 3,
+  localOrigin = null,
 }) => {
   const n = perimeter2D.length;
   const vertices = [];
   const indices = [];
+  const ox = localOrigin ? localOrigin[0] : 0;
+  const oy = localOrigin ? localOrigin[1] : 0;
+  const oz = localOrigin ? localOrigin[2] : 0;
+
+  const pushPt = (surf, offset) => {
+    vertices.push(
+      surf.pos[0] + surf.norm[0] * offset - ox,
+      surf.pos[1] + surf.norm[1] * offset - oy,
+      surf.pos[2] + surf.norm[2] * offset - oz,
+    );
+  };
 
   const cSurf = mapSurface(center2D[0], center2D[1]);
-  const cOff = baseOffset + domeHeight;
-  vertices.push(
-    cSurf.pos[0] + cSurf.norm[0] * cOff,
-    cSurf.pos[1] + cSurf.norm[1] * cOff,
-    cSurf.pos[2] + cSurf.norm[2] * cOff,
-  );
+  pushPt(cSurf, baseOffset + domeHeight);
 
   for (let r = 1; r <= radialRings; r++) {
     const t = r / radialRings;
@@ -503,29 +224,17 @@ const buildClosedPillMesh = ({
         center2D[0] + (perimeter2D[i][0] - center2D[0]) * t,
         center2D[1] + (perimeter2D[i][1] - center2D[1]) * t,
       );
-      vertices.push(
-        s.pos[0] + s.norm[0] * lift,
-        s.pos[1] + s.norm[1] * lift,
-        s.pos[2] + s.norm[2] * lift,
-      );
+      pushPt(s, lift);
     }
   }
 
   const backStart = 1 + radialRings * n;
   for (let i = 0; i < n; i++) {
     const s = mapSurface(perimeter2D[i][0], perimeter2D[i][1]);
-    vertices.push(
-      s.pos[0] + s.norm[0] * backDepth,
-      s.pos[1] + s.norm[1] * backDepth,
-      s.pos[2] + s.norm[2] * backDepth,
-    );
+    pushPt(s, backDepth);
   }
   const backCenter = backStart + n;
-  vertices.push(
-    cSurf.pos[0] + cSurf.norm[0] * backDepth,
-    cSurf.pos[1] + cSurf.norm[1] * backDepth,
-    cSurf.pos[2] + cSurf.norm[2] * backDepth,
-  );
+  pushPt(cSurf, backDepth);
 
   for (let i = 0; i < n; i++) {
     const i2 = (i + 1) % n;
@@ -617,11 +326,11 @@ const customizeRobotFace = async (spline) => {
       reflectivity: 1.0,
     };
 
-    const addCustomPart = async (name, meshData, material) => {
+    const addCustomPart = async (name, meshData, material, parent = faceGroup) => {
       const resolvedMat = material === 'Parts' && !useSharedChrome ? chromeFallbackMat : material;
       const opts = {
         name,
-        parent: faceGroup,
+        parent,
         vertices: meshData.vertices,
         indices: meshData.indices,
         material: resolvedMat,
@@ -640,68 +349,78 @@ const customizeRobotFace = async (spline) => {
       }
     };
 
-    // 1. Rounded-rectangle dark obsidian chrome bezel + smooth dark visor glass + luminous hairline outline
-    const visorCenterY = 4.6;
+    // 1. Extended rounded-rectangle dark obsidian chrome bezel + smooth dark visor glass + luminous hairline outline
+    const visorCenterY = 4.5;
     const visorBezelMesh = buildClosedTubeMesh({
-      spineSamples: sampleRoundedRect(21.4, 13.6, 5.8, 56).map(([x, y]) =>
+      spineSamples: sampleRoundedRect(22.4, 15.0, 5.8, 56).map(([x, y]) =>
         headFrontSurface(x, y + visorCenterY),
       ),
-      rx: 1.55,
-      rz: 1.3,
-      zOffset: 0.35,
+      rx: 1.65,
+      rz: 1.45,
+      zOffset: 0.48,
       ringSegs: 8,
     });
     await addCustomPart('MachVisorBezel', visorBezelMesh, 'Parts');
 
     const visorGlassMesh = buildClosedPillMesh({
-      perimeter2D: sampleRoundedRect(20.0, 12.3, 5.0, 48).map(([x, y]) => [x, y + visorCenterY]),
+      perimeter2D: sampleRoundedRect(20.8, 13.7, 5.0, 48).map(([x, y]) => [x, y + visorCenterY]),
       center2D: [0, visorCenterY],
       mapSurface: headFrontSurface,
-      baseOffset: 0.34,
-      domeHeight: 0.1,
+      baseOffset: 0.54,
+      domeHeight: 0.08,
       backDepth: -0.65,
       radialRings: 3,
     });
     await addCustomPart('MachVisorGlass', visorGlassMesh, visorGlassMat);
 
     const visorRimMesh = buildClosedTubeMesh({
-      spineSamples: sampleRoundedRect(19.7, 12.1, 4.9, 56).map(([x, y]) =>
+      spineSamples: sampleRoundedRect(20.6, 13.5, 4.9, 56).map(([x, y]) =>
         headFrontSurface(x, y + visorCenterY),
       ),
-      rx: 0.42,
-      rz: 0.42,
-      zOffset: 0.78,
+      rx: 0.46,
+      rz: 0.46,
+      zOffset: 0.98,
       ringSegs: 6,
     });
     await addCustomPart('MachVisorOutline', visorRimMesh, hairlineMat);
 
-    // 2. Two upright vertical pill-shaped eyes inside the visor
+    // 2. Two larger extended vertical rounded-rectangle eyes anchored around local blink pivots
+    const eyePivots = [];
     for (const side of [-1, 1]) {
-      const cx = side * 7.9;
+      const cx = side * 8.5;
       const cy = visorCenterY;
       const label = side < 0 ? 'Left' : 'Right';
+      const eyeCenterZ = headFrontSurface(cx, cy).pos[2];
 
       const socketMesh = buildClosedPillMesh({
-        perimeter2D: sampleRoundedRect(3.0, 6.7, 2.99, 32).map(([x, y]) => [cx + x, cy + y]),
+        perimeter2D: sampleRoundedRect(4.2, 10.0, 2.85, 36).map(([x, y]) => [cx + x, cy + y]),
         center2D: [cx, cy],
         mapSurface: headFrontSurface,
-        baseOffset: 0.48,
-        domeHeight: 0.18,
+        baseOffset: 0.66,
+        domeHeight: 0.12,
         backDepth: -0.65,
         radialRings: 2,
       });
       await addCustomPart(`MachEyeSocket${label}`, socketMesh, 'Parts');
 
+      const eyePivot = await spline.createObject('Group', {
+        name: `MachEyePivot${label}`,
+        parent: faceGroup,
+        position: [cx, cy, eyeCenterZ],
+      });
+
       const eyeMesh = buildClosedPillMesh({
-        perimeter2D: sampleRoundedRect(2.45, 6.15, 2.44, 32).map(([x, y]) => [cx + x, cy + y]),
+        perimeter2D: sampleRoundedRect(3.65, 9.35, 2.15, 36).map(([x, y]) => [cx + x, cy + y]),
         center2D: [cx, cy],
         mapSurface: headFrontSurface,
-        baseOffset: 0.68,
-        domeHeight: 0.85,
+        baseOffset: 0.92,
+        domeHeight: 0.9,
         backDepth: -0.65,
         radialRings: 3,
+        localOrigin: [cx, cy, eyeCenterZ],
       });
-      await addCustomPart(`MachEye${label}`, eyeMesh, opticMat);
+      await addCustomPart(`MachEye${label}`, eyeMesh, opticMat, eyePivot);
+      eyePivots.push({ obj: eyePivot, baseZ: eyeCenterZ });
     }
 
     // 3. Left & right circular temple ear-pod housings with subtle hairline accent rings
@@ -766,673 +485,286 @@ const customizeRobotFace = async (spline) => {
         });
       }
     }
+    return eyePivots;
   } catch (err) {
     console.warn('Skipped robot face overlay customization:', err);
+    return [];
   }
 };
 
-const canvas = document.querySelector('#robot-canvas');
-if (canvas) {
-  let spline = null;
-  let isRobotInView = true;
+const createEyeBlinkController = (eyePivots, spline) => {
+  if (!eyePivots?.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    return { pause: () => {}, resume: () => {} };
+  }
 
-  const initSplineRobot = async () => {
-    try {
-      spline = new Application(canvas, {
-        renderMode: 'continuous',
-      });
+  let timeoutId = null;
+  let rafId = null;
+  let active = true;
+  let doubleQueued = false;
 
-      // Load new 3D robot animation scene
-      try {
-        await spline.load('https://prod.spline.design/kZDDjO5HuC9GJUM2/scene.splinecode');
-      } catch (remoteErr) {
-        await spline.load('/assets/robot.splinecode');
-      }
-
-      await customizeRobotFace(spline);
-
-      // Ensure live continuous motion is active at all times
-      try {
-        spline.play();
-      } catch (e) {}
-
-      // High-performance IntersectionObserver:
-      // Stops Spline's heavy WebGL render loop when scrolled past the hero,
-      // freeing 100% GPU/CPU for buttery scrolling across the rest of the site!
-      const heroSection = canvas.closest('.robot-hero') || canvas;
-      const observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            isRobotInView = entry.isIntersecting;
-            if (entry.isIntersecting) {
-              try {
-                spline?.play();
-                spline?.requestRender();
-              } catch (e) {}
-            } else {
-              try {
-                spline?.stop();
-              } catch (e) {}
-            }
-          });
-        },
-        { rootMargin: '100px 0px 100px 0px', threshold: 0.02 }
-      );
-      observer.observe(heroSection);
-
-      // Maintain continuous motion & prevent freeze on tab switch
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-          try {
-            spline?.stop();
-          } catch (e) {}
-        } else if (isRobotInView) {
-          try {
-            spline?.play();
-            spline?.requestRender();
-          } catch (e) {}
-        }
-      });
-
-      window.addEventListener('focus', () => {
-        if (!document.hidden && isRobotInView && spline) {
-          try {
-            spline.play();
-            spline.requestRender();
-          } catch (e) {}
-        }
-      });
-    } catch (error) {
-      console.warn('Spline robot could not load', error);
+  const applyBlinkScale = (scaleY) => {
+    const closeAmt = Math.max(0, Math.min(1, (1 - scaleY) / 0.94));
+    const scaleX = 1 + 0.08 * closeAmt;
+    const pushZ = 0.78 * closeAmt;
+    for (const pivot of eyePivots) {
+      pivot.obj.scale.y = scaleY;
+      pivot.obj.scale.x = scaleX;
+      pivot.obj.position.z = pivot.baseZ + pushZ;
     }
+    try {
+      spline?.requestRender();
+    } catch {}
   };
 
-  initSplineRobot();
+  const resetEyes = () => {
+    applyBlinkScale(1);
+  };
 
-  // Hero exit parallax scrub: GPU-composited scale, translateY and opacity (NO filter blur!)
-  const heroSection = canvas.closest('.robot-hero') || canvas;
-  gsap.to(canvas, {
-    y: 110,
-    scale: 0.92,
-    opacity: 0.3,
-    ease: 'none',
-    scrollTrigger: {
-      trigger: heroSection,
-      start: 'top top',
-      end: 'bottom top',
-      scrub: 0.25,
+  const scheduleNext = (delayMs) => {
+    clearTimeout(timeoutId);
+    if (!active) return;
+    const wait = delayMs ?? 2800 + Math.random() * 2200;
+    timeoutId = setTimeout(runBlink, wait);
+  };
+
+  const runBlink = () => {
+    if (!active || document.hidden) return;
+    cancelAnimationFrame(rafId);
+    const start = performance.now();
+    const closeDur = 85;
+    const holdDur = 40;
+    const openDur = 115;
+    const totalDur = closeDur + holdDur + openDur;
+
+    const tick = (now) => {
+      if (!active) {
+        resetEyes();
+        return;
+      }
+      const elapsed = now - start;
+      let scaleY = 1;
+      if (elapsed < closeDur) {
+        const t = elapsed / closeDur;
+        scaleY = 1 - 0.94 * (t * t);
+      } else if (elapsed < closeDur + holdDur) {
+        scaleY = 0.06;
+      } else if (elapsed < totalDur) {
+        const t = (elapsed - closeDur - holdDur) / openDur;
+        const easeOut = 1 - Math.pow(1 - t, 3);
+        scaleY = 0.06 + 0.94 * easeOut;
+      } else {
+        resetEyes();
+        rafId = null;
+        if (doubleQueued) {
+          doubleQueued = false;
+          scheduleNext();
+        } else if (Math.random() < 0.25) {
+          doubleQueued = true;
+          scheduleNext(150);
+        } else {
+          scheduleNext();
+        }
+        return;
+      }
+      applyBlinkScale(scaleY);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+  };
+
+  scheduleNext(1400);
+
+  return {
+    pause: () => {
+      active = false;
+      clearTimeout(timeoutId);
+      cancelAnimationFrame(rafId);
+      rafId = null;
+      resetEyes();
     },
+    resume: () => {
+      if (active) return;
+      active = true;
+      resetEyes();
+      scheduleNext(1200 + Math.random() * 1400);
+    },
+  };
+};
+
+// ==========================================================================
+// 3. Robot loader
+// ==========================================================================
+const SCENE_URL = '/assets/robot.splinecode';
+const WASM_PATH = '/assets/spline/';
+const MAX_PIXEL_RATIO = 1.25;
+
+// Spline renders at the full screen density and has no option to limit it. On a 3x
+// phone that is over five times the pixels of 1.25x for no visible gain, so cap what it reads.
+const capPixelRatio = () => {
+  const native = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio')?.get;
+  if (!native) return;
+  Object.defineProperty(window, 'devicePixelRatio', {
+    configurable: true,
+    get: () => Math.min(native.call(window), MAX_PIXEL_RATIO),
+  });
+};
+
+// load() resolves before the GPU has finished preparing the body, which would show a
+// floating face, and the scene then opens with a quick camera zoom. Watch a thumbnail of
+// the canvas until the whole robot is drawn and has settled at its resting size.
+const waitUntilDrawn = (canvas, timeoutMs = 8000) =>
+  new Promise((resolve) => {
+    const width = 46;
+    const height = 50;
+    const probe = document.createElement('canvas');
+    probe.width = width;
+    probe.height = height;
+    const ctx = probe.getContext('2d', { willReadFrequently: true });
+    const started = performance.now();
+    let nextCheck = 0;
+    let previous = 0;
+    let steadyChecks = 0;
+    const check = (now) => {
+      if (now - started > timeoutMs) return resolve(previous > 0.16);
+      if (now >= nextCheck) {
+        nextCheck = now + 120;
+        const cropWidth = Math.min(canvas.width, canvas.height * (width / height));
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(canvas, (canvas.width - cropWidth) / 2, 0, cropWidth, canvas.height, 0, 0, width, height);
+        const { data } = ctx.getImageData(0, 0, width, height);
+        let solid = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] > 200) solid++;
+        const coverage = solid / (width * height);
+        steadyChecks = coverage > 0.16 && Math.abs(coverage - previous) < 0.01 ? steadyChecks + 1 : 0;
+        previous = coverage;
+        if (steadyChecks >= 3) return resolve(true);
+      }
+      requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
   });
 
-  const horizon = document.querySelector('.hero-horizon-layer');
-  if (horizon) {
-    gsap.to(horizon, {
-      scale: 1.35,
-      rotate: 35,
-      opacity: 0.1,
-      ease: 'none',
-      scrollTrigger: {
-        trigger: heroSection,
-        start: 'top top',
-        end: 'bottom top',
-        scrub: 0.25,
-      },
-    });
-  }
+const initRobot = async () => {
+  const canvas = document.querySelector('#robot-canvas');
+  if (!canvas) return;
+  capPixelRatio();
+  try {
+    const [{ Application }, scene] = await Promise.all([
+      import('@splinetool/runtime'),
+      fetch(SCENE_URL).then((response) => {
+        if (!response.ok) throw new Error(`Robot scene returned ${response.status}`);
+        return response.arrayBuffer();
+      }),
+    ]);
 
-  const badgeLeft = document.querySelector('.hero-badge-left');
-  if (badgeLeft) {
-    gsap.to(badgeLeft, {
-      x: -50,
-      y: 50,
-      opacity: 0,
-      ease: 'none',
-      scrollTrigger: {
-        trigger: heroSection,
-        start: 'top top',
-        end: 'bottom 45%',
-        scrub: 0.25,
-      },
-    });
-  }
+    const spline = new Application(canvas, { renderMode: 'continuous', wasmPath: WASM_PATH });
+    await spline.start(scene);
+    // Track the pointer across the entire page, including the copy and navigation.
+    spline.setGlobalEvents(true);
+    const eyePivots = await customizeRobotFace(spline);
+    const blink = createEyeBlinkController(eyePivots, spline);
 
-  const badgeRight = document.querySelector('.hero-badge-right');
-  if (badgeRight) {
-    gsap.to(badgeRight, {
-      x: 50,
-      y: 50,
-      opacity: 0,
-      ease: 'none',
-      scrollTrigger: {
-        trigger: heroSection,
-        start: 'top top',
-        end: 'bottom 45%',
-        scrub: 0.25,
-      },
-    });
-  }
+    const syncMotion = (running) => {
+      if (running) {
+        spline.play();
+        blink.resume();
+      } else {
+        blink.pause();
+        spline.stop();
+      }
+    };
+    motion.onChange(syncMotion);
 
-  const hudTop = document.querySelector('.hero-hud-top');
-  if (hudTop) {
-    gsap.to(hudTop, {
-      y: -30,
-      opacity: 0,
-      ease: 'none',
-      scrollTrigger: {
-        trigger: heroSection,
-        start: 'top top',
-        end: 'bottom 50%',
-        scrub: 0.25,
-      },
+    // Free the GPU as soon as the visitor leaves, so the next page isn't competing with
+    // it. Pages kept for the back button are only paused (see visibilitychange).
+    window.addEventListener('pagehide', (event) => {
+      if (event.persisted || !motion.listeners.delete(syncMotion)) return;
+      blink.pause();
+      spline.dispose();
     });
-  }
 
-  const scrollHint = document.querySelector('.hero-scroll-hint');
-  if (scrollHint) {
-    gsap.to(scrollHint, {
-      opacity: 0,
-      y: 20,
-      ease: 'none',
-      scrollTrigger: {
-        trigger: heroSection,
-        start: 'top top',
-        end: 'top -15%',
-        scrub: 0.2,
-      },
-    });
+    // Swap the still image for the live robot only once it is complete.
+    if (!await waitUntilDrawn(canvas)) {
+      motion.listeners.delete(syncMotion);
+      blink.pause();
+      spline.dispose();
+      return;
+    }
+    hero.classList.add('robot-ready');
+  } catch (error) {
+    // The still image stays in place, so the hero is never empty.
+    console.warn('3D robot unavailable, showing the still image instead.', error);
   }
+};
 
-  const wordmark = document.querySelector('.scene-word');
-  if (wordmark) {
-    gsap.to(wordmark, {
-      y: 120,
-      scale: 1.05,
-      opacity: 0.12,
-      ease: 'none',
-      scrollTrigger: {
-        trigger: heroSection,
-        start: 'top top',
-        end: 'bottom top',
-        scrub: 0.25,
-      },
-    });
-  }
+const initMotionToggle = () => {
+  const button = document.querySelector('#motion-toggle');
+  if (!button) return;
+  button.hidden = false;
+  const render = () => {
+    button.textContent = motion.paused ? 'Play motion' : 'Pause motion';
+    hero.classList.toggle('motion-paused', motion.paused);
+  };
+  button.addEventListener('click', () => {
+    document.dispatchEvent(new CustomEvent('motionchange', { detail: { paused: !motion.paused } }));
+  });
+  // Also fired by the footer's button (app.js)
+  document.addEventListener('motionchange', (event) => {
+    motion.paused = event.detail.paused;
+    render();
+    motion.update();
+
+  });
+  render();
+};
+
+if (hero) {
+  new IntersectionObserver(([entry]) => {
+    motion.inView = entry.isIntersecting;
+    hero.classList.toggle('offstage', !motion.inView);
+    motion.update();
+  }).observe(hero);
+  document.addEventListener('visibilitychange', () => motion.update());
+
+  initMotionToggle();
+
+  const settings = hero.querySelector('#scene-settings');
+  const options = hero.querySelector('#scene-options');
+  const setOpen = open => {
+    settings.setAttribute('aria-expanded', String(open));
+    options.hidden = !open;
+  };
+  settings.hidden = false;
+  settings.addEventListener('click', () => setOpen(options.hidden));
+  const dismiss = event => {
+    if (!options.hidden && !settings.parentElement.contains(event.target)) setOpen(false);
+  };
+  document.addEventListener('click', dismiss);
+  document.addEventListener('focusin', dismiss);
+  const closeAndFocus = () => {
+    setOpen(false);
+    settings.focus({ preventScroll: true });
+  };
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !options.hidden) closeAndFocus();
+  });
+  options.addEventListener('click', event => {
+    if (event.target.closest('button')) closeAndFocus();
+  });
+
+  const start = hero.querySelector('#start-robot');
+  start.hidden = false;
+  start.addEventListener('click', async () => {
+    if (motion.paused) {
+      document.dispatchEvent(new CustomEvent('motionchange', { detail: { paused: false } }));
+    }
+    settings.setAttribute('aria-busy', 'true');
+    start.disabled = true;
+    start.textContent = 'Loading 3D...';
+    await initRobot();
+    start.hidden = hero.classList.contains('robot-ready');
+    settings.removeAttribute('aria-busy');
+    if (!start.hidden) start.textContent = '3D unavailable';
+  }, { once: true });
 }
-
-// ==========================================================================
-// 4. Multi-Layer Parallax Background Elements
-// ==========================================================================
-const initParallaxLayers = () => {
-  const triggerElements = document.querySelectorAll('[data-parallax-layers]');
-  triggerElements.forEach((triggerElement) => {
-    const tl = gsap.timeline({
-      scrollTrigger: {
-        trigger: triggerElement,
-        start: '0% 0%',
-        end: '100% 0%',
-        scrub: 0,
-      },
-    });
-
-    const layers = [
-      { layer: '1', yPercent: 40 },
-      { layer: '2', yPercent: 25 },
-      { layer: '4', yPercent: -10 },
-    ];
-
-    layers.forEach((layerObj, idx) => {
-      const targets = triggerElement.querySelectorAll(`[data-parallax-layer="${layerObj.layer}"]`);
-      if (targets.length) {
-        tl.to(
-          targets,
-          {
-            yPercent: layerObj.yPercent,
-            ease: 'none',
-          },
-          idx === 0 ? undefined : '<'
-        );
-      }
-    });
-  });
-};
-initParallaxLayers();
-
-// ==========================================================================
-// 5. Creative MacBook Opening 3D Animations on Robot Cards (Snappy & GPU Composited)
-// ==========================================================================
-const initMacbookOpeningCards = () => {
-  const macbookCards = document.querySelectorAll('[data-macbook-card], .robot-card');
-  macbookCards.forEach((card) => {
-    const sheen = card.querySelector('.card-sheen');
-    const img = card.querySelector('.product-image img');
-
-    // 3D MacBook Lid Opening Animation with fast responsive scrub
-    const cardTl = gsap.timeline({
-      scrollTrigger: {
-        trigger: card,
-        start: 'top 92%',
-        end: 'top 52%',
-        scrub: 0.3,
-      },
-    });
-
-    cardTl.fromTo(
-      card,
-      {
-        rotateX: 36,
-        scale: 0.9,
-        y: 50,
-        opacity: 0.4,
-        transformOrigin: '50% 100%',
-      },
-      {
-        rotateX: 0,
-        scale: 1,
-        y: 0,
-        opacity: 1,
-        ease: 'power2.out',
-      }
-    );
-
-    // Specular Light Sheen sweep across the card lid during opening
-    if (sheen) {
-      cardTl.fromTo(
-        sheen,
-        {
-          xPercent: -80,
-          opacity: 0,
-        },
-        {
-          xPercent: 90,
-          opacity: 0.65,
-          ease: 'power1.inOut',
-        },
-        0
-      );
-      cardTl.to(
-        sheen,
-        {
-          opacity: 0,
-          duration: 0.2,
-          ease: 'power1.out',
-        },
-        '>-0.1'
-      );
-    }
-
-    // 3D Product pop-out depth (pure transform, zero filter overhead)
-    if (img) {
-      cardTl.fromTo(
-        img,
-        {
-          y: 25,
-          scale: 0.92,
-        },
-        {
-          y: -8,
-          scale: 1.03,
-          ease: 'power2.out',
-        },
-        0
-      );
-    }
-
-    // High-performance 3D cursor tilt with cached rect (zero layout thrashing)
-    let cardRect = null;
-    let tiltRaf = null;
-
-    card.addEventListener('mouseenter', () => {
-      cardRect = card.getBoundingClientRect();
-    });
-
-    card.addEventListener('mousemove', (e) => {
-      if (!cardRect) cardRect = card.getBoundingClientRect();
-      const x = (e.clientX - cardRect.left) / cardRect.width - 0.5;
-      const y = (e.clientY - cardRect.top) / cardRect.height - 0.5;
-
-      if (tiltRaf) cancelAnimationFrame(tiltRaf);
-      tiltRaf = requestAnimationFrame(() => {
-        gsap.to(card, {
-          rotateY: x * 8,
-          rotateX: -y * 8,
-          transformPerspective: 1000,
-          duration: 0.25,
-          ease: 'power1.out',
-          overwrite: 'auto',
-        });
-      });
-    });
-
-    card.addEventListener('mouseleave', () => {
-      if (tiltRaf) cancelAnimationFrame(tiltRaf);
-      cardRect = null;
-      gsap.to(card, {
-        rotateY: 0,
-        rotateX: 0,
-        duration: 0.45,
-        ease: 'power2.out',
-        overwrite: 'auto',
-      });
-    });
-  });
-};
-initMacbookOpeningCards();
-
-// ==========================================================================
-// 6. Professional Float-In & Kinetic Scroll Animations (Snappy & Hardware-Accelerated)
-// ==========================================================================
-const initFloatInAnimations = () => {
-  // A. Section Headings: Smooth translateY and opacity reveal (NO filter blur)
-  const headings = gsap.utils.toArray('.section-heading, .page-intro');
-  headings.forEach((heading) => {
-    gsap.fromTo(
-      heading,
-      {
-        y: 35,
-        opacity: 0,
-      },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 0.75,
-        ease: 'power2.out',
-        scrollTrigger: {
-          trigger: heading,
-          start: 'top 88%',
-          toggleActions: 'play none none reverse',
-        },
-      }
-    );
-  });
-
-  // B. Eyebrow labels: Sleek float
-  const eyebrows = gsap.utils.toArray('.eyebrow');
-  eyebrows.forEach((eyebrow) => {
-    gsap.fromTo(
-      eyebrow,
-      {
-        y: 14,
-        opacity: 0,
-        letterSpacing: '0.2em',
-      },
-      {
-        y: 0,
-        opacity: 1,
-        letterSpacing: '0.14em',
-        duration: 0.65,
-        ease: 'power2.out',
-        scrollTrigger: {
-          trigger: eyebrow,
-          start: 'top 90%',
-          toggleActions: 'play none none reverse',
-        },
-      }
-    );
-  });
-
-  // C. Manifesto: 3D Elevation
-  const manifesto = document.querySelector('.manifesto');
-  if (manifesto) {
-    const title = manifesto.querySelector('h2');
-    const bottom = manifesto.querySelector('.manifesto-bottom');
-
-    if (title) {
-      gsap.fromTo(
-        title,
-        { y: 40, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.8,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: title,
-            start: 'top 85%',
-            toggleActions: 'play none none reverse',
-          },
-        }
-      );
-    }
-
-    if (bottom) {
-      gsap.fromTo(
-        bottom,
-        { y: 30, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.8,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: bottom,
-            start: 'top 88%',
-            toggleActions: 'play none none reverse',
-          },
-        }
-      );
-    }
-  }
-
-  // D. Academic Statistics Counter Elevation
-  const statCards = gsap.utils.toArray('.stat-card');
-  if (statCards.length) {
-    gsap.fromTo(
-      statCards,
-      {
-        y: 30,
-        opacity: 0,
-      },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 0.65,
-        stagger: 0.08,
-        ease: 'power2.out',
-        scrollTrigger: {
-          trigger: '.edu-stats-grid',
-          start: 'top 86%',
-          toggleActions: 'play none none reverse',
-        },
-      }
-    );
-  }
-
-  // E. Academic Lab Feature Cards
-  const eduCards = gsap.utils.toArray('.edu-card');
-  if (eduCards.length) {
-    gsap.fromTo(
-      eduCards,
-      {
-        y: 35,
-        opacity: 0,
-      },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 0.7,
-        stagger: 0.09,
-        ease: 'power2.out',
-        scrollTrigger: {
-          trigger: '.edu-features-grid',
-          start: 'top 85%',
-          toggleActions: 'play none none reverse',
-        },
-      }
-    );
-  }
-
-  // F. Academic Consultation Banner
-  const eduBanner = document.querySelector('.edu-banner');
-  if (eduBanner) {
-    gsap.fromTo(
-      eduBanner,
-      {
-        y: 30,
-        opacity: 0,
-      },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 0.75,
-        ease: 'power2.out',
-        scrollTrigger: {
-          trigger: eduBanner,
-          start: 'top 88%',
-          toggleActions: 'play none none reverse',
-        },
-      }
-    );
-  }
-
-  // G. Reliability Standards Cards
-  const standardCards = gsap.utils.toArray('.standard-card');
-  if (standardCards.length) {
-    gsap.fromTo(
-      standardCards,
-      {
-        y: 35,
-        opacity: 0,
-      },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 0.7,
-        stagger: 0.09,
-        ease: 'power2.out',
-        scrollTrigger: {
-          trigger: '.standards-grid',
-          start: 'top 86%',
-          toggleActions: 'play none none reverse',
-        },
-      }
-    );
-  }
-
-  // H. Process Steps: Sequential 3D Domino Float-In
-  const processCards = gsap.utils.toArray('.process-grid article');
-  if (processCards.length) {
-    gsap.fromTo(
-      processCards,
-      {
-        y: 35,
-        opacity: 0,
-      },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 0.7,
-        stagger: 0.1,
-        ease: 'power2.out',
-        scrollTrigger: {
-          trigger: '.process-grid',
-          start: 'top 84%',
-          toggleActions: 'play none none reverse',
-        },
-      }
-    );
-  }
-
-  // I. Use Cases
-  const useSection = document.querySelector('.use-section');
-  if (useSection) {
-    const tabs = useSection.querySelector('.use-tabs');
-    const panel = useSection.querySelector('#use-panel');
-    const link = useSection.querySelector('.text-link');
-
-    if (tabs) {
-      gsap.fromTo(
-        tabs.children,
-        { y: 20, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.6,
-          stagger: 0.08,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: tabs,
-            start: 'top 88%',
-            toggleActions: 'play none none reverse',
-          },
-        }
-      );
-    }
-
-    if (panel) {
-      gsap.fromTo(
-        panel,
-        { y: 30, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.75,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: panel,
-            start: 'top 86%',
-            toggleActions: 'play none none reverse',
-          },
-        }
-      );
-    }
-
-    if (link) {
-      gsap.fromTo(
-        link,
-        { x: -15, opacity: 0 },
-        {
-          x: 0,
-          opacity: 1,
-          duration: 0.65,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: link,
-            start: 'top 90%',
-            toggleActions: 'play none none reverse',
-          },
-        }
-      );
-    }
-  }
-
-  // J. Kinetic Typography: Horizontal Velocity Scroll Scrub (fast responsive scrub 0.3)
-  const actionType = document.querySelector('.action-type');
-  if (actionType) {
-    gsap.fromTo(
-      actionType,
-      { x: 90, opacity: 0.45 },
-      {
-        x: -60,
-        opacity: 1,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: '.action-section',
-          start: 'top bottom',
-          end: 'bottom top',
-          scrub: 0.3,
-        },
-      }
-    );
-  }
-
-  // K. End CTA
-  const endCta = document.querySelector('.end-cta');
-  if (endCta) {
-    gsap.fromTo(
-      endCta,
-      { y: 40, opacity: 0.4 },
-      {
-        y: 0,
-        opacity: 1,
-        duration: 0.8,
-        ease: 'power2.out',
-        scrollTrigger: {
-          trigger: endCta,
-          start: 'top 85%',
-          toggleActions: 'play none none reverse',
-        },
-      }
-    );
-  }
-};
-initFloatInAnimations();
